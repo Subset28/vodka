@@ -537,6 +537,14 @@ fn host_memory_mb() -> [Option<u64>; 4] {
     ]
 }
 
+/// What of the card's use (`used`, the system's figure for the process) the
+/// account names nowhere: neither a pool nor the layer heaps' free space.
+/// The drivers' and runtimes' own allocations (NGX features, Streamline,
+/// frame generation contexts, pipelines' code) land here. (#3255, #2358.)
+fn no_pool(used: u64, a: &crate::hostmem::Account) -> u64 {
+    used.saturating_sub(a.total(crate::hostmem::Place::Card))
+}
+
 /// The card's memory in one line, in every build: the use against the
 /// budget and target, the streamed textures' heaps and what they hold, the
 /// compaction (`crate::mips` `compact`), the pool and the pressure. The
@@ -568,6 +576,7 @@ fn summary(level: u32, pool: u64, pool_budget: u64, refused: u64, f: Figures, in
         pc_commit_free_mb,
         free_in_layer_heaps_mb = free,
         card_mb = mb(f.used),
+        no_pool_mb = mb(no_pool(f.used, &a)),
         budget_mb = mb(f.budget),
         target_mb = mb(f.target()),
         budget_samples = interval.samples,
@@ -824,6 +833,22 @@ mod tests {
     const GIB: u64 = 1 << 30;
     /// A Series S-like budget: what the system gives an 8 GB card.
     const EIGHT_GB_BUDGET: u64 = 71 * GIB / 10;
+
+    #[test]
+    fn no_pool_is_the_use_past_the_pools_and_free_heaps() {
+        use crate::hostmem::{Place, Pool};
+        let mut a = crate::hostmem::now();
+        a.pools.iter_mut().for_each(|p| *p = [0, 0]);
+        a.free = [0, 0];
+        a.pools[Pool::Streamed as usize][Place::Card as usize] = 3 * GIB;
+        a.pools[Pool::RayTracing as usize][Place::Card as usize] = GIB;
+        // Memory in the PC's place is not on the card.
+        a.pools[Pool::Upload as usize][Place::Pc as usize] = 5 * GIB;
+        a.free[Place::Card as usize] = GIB / 2;
+        assert_eq!(no_pool(6 * GIB, &a), 6 * GIB - 3 * GIB - GIB - GIB / 2);
+        // A use the account more than covers names nothing outside it.
+        assert_eq!(no_pool(4 * GIB, &a), 0);
+    }
 
     #[test]
     fn zero_budget_skips_pressure_sampling_but_keeps_refusals() {
