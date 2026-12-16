@@ -1557,10 +1557,20 @@ impl NgxLatewarpState {
             map.set_u32(c"Latewarp.Output.Width", out_size[0]);
             map.set_u32(c"Latewarp.Output.Height", out_size[1]);
             let mut handle = std::ptr::null_mut();
+            // What the feature takes of the card is in no pool of the account
+            // (`cardmem` `UPSCALER_ROOM`): the system's figures around its
+            // making say it, as for the DLSS features.
+            let memory = |when| {
+                if let Some(host) = crate::host::host() {
+                    host.log_video_memory(when);
+                }
+            };
+            memory("right before the frame warp feature is made");
             // SAFETY: valid command list, feature ID 15, live params.
             let r = unsafe {
                 (ngx.create)(list.as_raw(), NGX_FEATURE_LATEWARP, self.params, &mut handle)
             };
+            memory("right after the frame warp feature is made");
             if !crate::dlss::succeeded(r) || handle.is_null() {
                 tracing::warn!(
                     result = format_args!("{r:#x}"),
