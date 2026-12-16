@@ -120,6 +120,12 @@ pub fn asked() -> bool {
     EPOCH.load(Relaxed) != 0
 }
 
+/// Whether the feature is evaluating now (at some scale), so holds card
+/// memory of NGX's that no pool names (`crate::cardmem`). One atomic read.
+pub(crate) fn running() -> bool {
+    ACTIVE_SCALE.load(Relaxed) != 0
+}
+
 /// The dispatch path only needs an atomic read. Never verify a DLL or ask
 /// the driver from a dispatch, a settings query or offline preparation.
 pub(crate) fn epoch() -> u64 {
@@ -1668,7 +1674,9 @@ mod tests {
         assert_eq!(epoch(), 0, "no probe has passed");
         EPOCH.store(PENDING + 1, Relaxed);
         ACTIVE_SCALE.store(0.75_f32.to_bits(), Relaxed);
+        assert!(running(), "cardmem keeps room for an evaluating feature");
         suspend();
+        assert!(!running());
         assert!(asked(), "disabling the upscaler preserves the preference");
         assert_eq!(epoch(), 0, "stale guides cannot be reused");
         assert_eq!(ACTIVE_SCALE.load(Relaxed), 0);

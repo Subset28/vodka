@@ -666,7 +666,7 @@ const UPSCALER_ROOM: u64 = 512 << 20;
 
 /// The use the copies placed on the card may bring the card's to: four
 /// fifths of the budget, less [`UPSCALER_ROOM`] on a card under
-/// [`SHARE_UNDER`] with Ray Reconstruction or frame generation on. A copy
+/// [`SHARE_UNDER`] with an NGX feature on ([`upscaler_on`]). A copy
 /// past it is placed in the PC's memory, which costs reads over the bus;
 /// past the budget the system pages and the device is removed.
 fn placement_cap(budget: u64, upscaler: bool) -> u64 {
@@ -674,10 +674,15 @@ fn placement_cap(budget: u64, upscaler: bool) -> u64 {
     if upscaler && budget < SHARE_UNDER { cap.saturating_sub(UPSCALER_ROOM) } else { cap }
 }
 
-/// Whether Ray Reconstruction or frame generation is on, so takes card
-/// memory of its own ([`placement_cap`]).
+/// Whether Ray Reconstruction, frame generation, Neural Rendering or
+/// Frame Warp is on, so takes card memory of its own ([`placement_cap`]).
+/// Neural Rendering and Frame Warp make NGX features of their own, which
+/// no pool names either (#3255). Atomic reads only: this runs for each copy.
 fn upscaler_on() -> bool {
-    crate::rr::ready() || crate::dlssfg::generated_each() > 0
+    crate::rr::ready()
+        || crate::dlssfg::generated_each() > 0
+        || crate::dlss::nr::running()
+        || crate::framewarp::active()
 }
 
 /// Start checking for stranded texture memory once sampled use passes the
