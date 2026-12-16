@@ -331,6 +331,15 @@ pub fn active() -> bool {
     MODE.load(Ordering::Relaxed) != Mode::Off as u8
 }
 
+/// Whether Frame Warp holds an NGX feature now: on, warped a frame since
+/// it was turned on, and NGX has not failed. Atomic reads only, for
+/// `crate::cardmem`, which keeps card memory back for it.
+pub(crate) fn holds_feature() -> bool {
+    active()
+        && WARPED_FRAMES.load(Ordering::Relaxed) > 0
+        && !NGX_FAILED.load(Ordering::Relaxed)
+}
+
 /// Whether `dlssfg::dispatched` should capture depth + camera inputs for Frame Warp.
 #[inline]
 pub(crate) fn wants_inputs() -> bool {
@@ -2123,6 +2132,15 @@ mod camera_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frame_warp_off_holds_no_feature_whatever_it_warped() {
+        // (The mode stays off: other tests read it.)
+        assert!(!active());
+        let warped = WARPED_FRAMES.swap(5, Ordering::Relaxed);
+        assert!(!holds_feature(), "off: cardmem keeps nothing back for it");
+        WARPED_FRAMES.store(warped, Ordering::Relaxed);
+    }
 
     #[test]
     fn experimental_paths_preserve_default_and_reject_failed_fields() {

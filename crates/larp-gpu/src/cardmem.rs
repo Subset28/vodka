@@ -682,7 +682,7 @@ fn upscaler_on() -> bool {
     crate::rr::ready()
         || crate::dlssfg::generated_each() > 0
         || crate::dlss::nr::running()
-        || crate::framewarp::active()
+        || crate::framewarp::holds_feature()
 }
 
 /// Start checking for stranded texture memory once sampled use passes the
